@@ -39,12 +39,9 @@ ecommerce-test/
 
 Probar la API sin instalar nada localmente.
 
-Swagger UI: .
+Swagger UI: https://ecommerce-test-5c27.onrender.com/docs
 
-Frontend HTML: .
-
-Esto permite probar la API sin instalar nada localmente.
-
+Frontend HTML: https://ecommerce-test-5c27.onrender.com/static/index.html
 
 
 ## 📌 Endpoints principales
