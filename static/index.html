@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <title>Mini Ecommerce - Interfaz</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; max-width: 1200px; }
+        input, button { margin: 5px; padding: 8px; }
+        table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f4f4f4; }
+        .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+        .col { flex: 1; min-width: 200px; }
+        pre { background: #f7f7f7; padding: 15px; border-radius: 4px; overflow-x: auto; }
+        .category-button { background-color: #e0f7fa; border: 1px solid #b2ebf2; cursor: pointer; border-radius: 4px; }
+        .product-action { display: flex; align-items: center; gap: 5px; } 
+        .admin-section { border: 1px dashed #4CAF50; padding: 15px; margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <h1>🛍️ Mini Ecommerce — Interfaz</h1>
+    <p id="global-status" style="color: red; font-weight: bold;"></p>
+
+    <h2>1. Registro</h2>
+    <div class="row">
+        <input id="reg-email" placeholder="Email" class="col">
+        <input id="reg-fullname" placeholder="Nombre (opcional)" class="col">
+        <input id="reg-password" type="password" placeholder="Contraseña" class="col">
+        <button onclick="register()">Registrar</button>
+    </div>
+    <p id="reg-status"></p>
+
+    <h2>2. Login</h2>
+    <div class="row">
+        <input id="email" placeholder="Email" class="col">
+        <input id="password" type="password" placeholder="Contraseña" class="col">
+        <button onclick="login()">Ingresar</button>
+        <button onclick="logout()">Cerrar sesión</button>
+    </div>
+    <p id="login-status"></p>
+
+    <hr>
+
+    <h2>3. Catálogo de Productos</h2>
+    <div class="row">
+        <button onclick="loadProducts()">Cargar Todos los Productos</button>
+        <button onclick="toggleProducts()">Ocultar/Mostrar Productos</button>
+        <input id="search-q" placeholder="Buscar producto por nombre" class="col">
+        <button onclick="searchProducts()">Buscar</button>
+    </div>
+    <div id="categories-list" class="row">
+        <button onclick="loadCategories()">Cargar Categorías</button>
+    </div>
+    <table id="products"></table>
+
+    <hr>
+
+    <h2>4. Carrito</h2>
+    <div class="row">
+        <button onclick="viewCart()">Ver Carrito</button>
+        <button onclick="checkout()">Checkout (Comprar)</button>
+    </div>
+    <table id="cart"></table>
+
+    <hr>
+
+    <h2>5. Mis Facturas</h2>
+    <div class="row">
+        <button onclick="viewInvoices()">Ver Historial de Facturas</button>
+    </div>
+    <table id="invoices"></table>
+
+    <div id="admin-panel" style="display: none;" class="admin-section">
+        <h2>6. Panel de Administrador 👑</h2>
+        
+        <h3>6.1. Creación de Usuarios Admin</h3>
+        <p>Crear un nuevo usuario con permisos de administrador.</p>
+        <div class="row">
+            <input id="admin-reg-email" placeholder="Email Admin" class="col">
+            <input id="admin-reg-fullname" placeholder="Nombre Admin (opcional)" class="col">
+            <input id="admin-reg-password" type="password" placeholder="Contraseña Admin" class="col">
+            <button onclick="createAdminUser()">Crear Usuario Admin</button>
+        </div>
+        <p id="admin-status"></p>
+
+        <h3>6.2. Estadísticas Globales</h3>
+        <div class="row">
+            <button onclick="viewAdminStats()">Ver Estadísticas del Sistema</button>
+        </div>
+        <p id="stats-status"></p>
+        <pre id="admin-stats-output"></pre>
+        
+        <hr>
+
+        <h3>6.3. Agregar Producto Nuevo</h3>
+        <p>Introduce los datos para crear un nuevo producto.</p>
+        <div class="row">
+            <input id="new-product-name" placeholder="Nombre del Producto (Requerido)" class="col">
+            <input id="new-product-price" type="number" step="0.01" placeholder="Precio (Requerido)" class="col">
+            <input id="new-product-stock" type="number" placeholder="Stock Inicial (Requerido)" class="col">
+            <input id="new-product-category" type="number" placeholder="ID Categoría (Opcional)" class="col">
+            <button onclick="createProduct()">Crear Producto</button>
+        </div>
+        <p id="product-creation-status"></p>
+
+        <hr>
+
+        <h3>6.4. Agregar Categoría Nueva</h3>
+        <p>Introduce el nombre para crear una nueva categoría.</p>
+        <div class="row">
+            <input id="new-category-name" placeholder="Nombre de la Categoría (Requerido)" class="col">
+            <button onclick="createCategory()">Crear Categoría</button>
+        </div>
+        <p id="category-creation-status"></p>
+    </div>
+
+
+    <h2>Detalle de Factura / Respuesta JSON</h2>
+    <pre id="invoice"></pre>
+
+<script>
+    const API_BASE = location.origin; 
+    let token = "";
+    let user_is_admin = false;
+
+    /**
+     * Muestra un mensaje de estado global en la interfaz.
+     * @param {string} message - El mensaje a mostrar.
+     * @param {boolean} [isError=false] - Si es verdadero, el color será rojo (error).
+     */
+    function setGlobalStatus(message, isError = false) {
+        const statusElement = document.getElementById("global-status");
+        statusElement.innerText = message;
+        statusElement.style.color = isError ? 'red' : 'darkgreen';
+        if (!message) statusElement.style.color = 'red';
+    }
+
+    /**
+     * Función genérica para realizar llamadas a la API de FastAPI.
+     * Añade automáticamente encabezados de JSON y el token de autorización si está disponible.
+     * @param {string} endpoint - El endpoint de la API (ej: "/products").
+     * @param {Object} [options={}] - Opciones de fetch (method, body, headers, etc.).
+     * @returns {Promise<any>} Los datos de respuesta parseados como JSON.
+     * @throws {Error} Si la respuesta HTTP no es exitosa (res.ok es false).
+     */
+    async function fetchApi(endpoint, options = {}) {
+        const defaultHeaders = {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+        };
+
+        if (token) {
+            defaultHeaders["Authorization"] = `${token}`; 
+        }
+
+        const config = {
+            ...options,
+            headers: {
+                ...defaultHeaders,
+                ...(options.headers || {})
+            }
+        };
+
+        try {
+            const res = await fetch(API_BASE + endpoint, config);
+            const data = await res.json().catch(() => null);
+
+            if (!res.ok) {
+                const errorDetail = data?.detail || `Error ${res.status}: ${res.statusText}`;
+                setGlobalStatus(`❌ Error en ${endpoint}: ${errorDetail}`, true);
+                throw new Error(errorDetail);
+            }
+            setGlobalStatus('');
+            return data;
+        } catch (e) {
+            if (e.message.startsWith("Failed to fetch")) {
+                setGlobalStatus(`❌ Error de red o API no disponible en ${API_BASE}`, true);
+            }
+            throw e;
+        }
+    }
+
+    // --- 1. REGISTRO ---
+
+    /**
+     * Registra un nuevo usuario en el sistema.
+     */
+    async function register() {
+        const email = document.getElementById("reg-email").value;
+        const full_name = document.getElementById("reg-fullname").value;
+        const password = document.getElementById("reg-password").value;
+        document.getElementById("reg-status").innerText = "Registrando...";
+
+        const payload = { email, password, full_name };
+        
+        try {
+            const data = await fetchApi("/register", {
+                method: "POST",
+                body: JSON.stringify(payload)
+            });
+            document.getElementById("reg-status").innerText = `✅ Registro exitoso para ${data.email}. Haz login.`;
+        } catch (error) {
+            document.getElementById("reg-status").innerText = `❌ Registro fallido: ${error.message}`;
+        }
+    }
+
+    // --- 2. LOGIN / AUTH ---
+
+    /**
+     * Intenta autenticar al usuario y obtener un token de acceso.
+     * Si es exitoso, verifica si el usuario es administrador y muestra el panel de admin.
+     */
+    async function login() {
+        const email = document.getElementById("email").value;
+        const password = document.getElementById("password").value;
+        document.getElementById("login-status").innerText = "Iniciando sesión...";
+
+        const formBody = `username=${encodeURIComponent(email)}&password=${encodeURIComponent(password)}`;
+        
+        try {
+            const data = await fetchApi("/token", {
+                method: "POST",
+                headers: {"Content-Type":"application/x-www-form-urlencoded"},
+                body: formBody
+            });
+
+            // El token de tipo Bearer se almacena solo como string para simplificar
+            token = data.access_token; 
+            document.getElementById("login-status").innerText = "✅ Login exitoso. Token obtenido.";
+            
+            // Obtener info del usuario logueado
+            const user = await fetchApi("/me", { headers: { "Authorization": `${token}` } });
+            user_is_admin = user.is_admin;
+            document.getElementById("login-status").innerText += ` (Usuario: ${user.email} - Admin: ${user_is_admin ? 'Sí' : 'No'})`;
+            
+            // Mostrar u ocultar el panel de administrador
+            document.getElementById("admin-panel").style.display = user_is_admin ? 'block' : 'none';
+
+        } catch (error) {
+            document.getElementById("login-status").innerText = "❌ Login falló. Verifica credenciales.";
+        }
+    }
+
+    /**
+     * Cierra la sesión, eliminando el token de acceso y ocultando el panel de admin.
+     */
+    function logout() {
+        token = "";
+        user_is_admin = false;
+        document.getElementById("login-status").innerText = "Sesión cerrada";
+        document.getElementById("global-status").innerText = "";
+        document.getElementById("admin-panel").style.display = 'none';
+    }
+
+    // --- 3. PRODUCTOS ---
+
+    /**
+     * Muestra u oculta la tabla de productos.
+     */
+    function toggleProducts() {
+        const table = document.getElementById("products");
+        table.style.display = table.style.display === 'none' ? 'table' : 'none';
+    }
+
+    /**
+     * Renderiza la lista de productos en la tabla del catálogo.
+     * @param {Array<Object>} products - Lista de objetos producto.
+     */
+    function renderProducts(products) {
+        const tableElement = document.getElementById("products");
+        
+        if (!Array.isArray(products) || products.length === 0) {
+            tableElement.innerHTML = "<tr><td colspan='5'>No se encontraron productos.</td></tr>";
+            tableElement.style.display = 'table';
+            return;
+        }
+
+        let html = "<tr><th>ID</th><th>Nombre</th><th>Precio</th><th>Stock</th><th>Acción</th></tr>";
+        products.forEach(p => {
+            const price = (p.price || 0).toFixed(2);
+            const stock = p.stock || 0;
+            
+            html += `<tr>
+                <td>${p.id}</td>
+                <td>${p.name}</td>
+                <td>$${price}</td>
+                <td>${stock}</td>
+                <td>
+                    <div class="product-action">
+                        <input type="number" id="qty-${p.id}" value="1" min="1" max="${stock}" style="width: 50px;">
+                        <button onclick="addToCart(${p.id}, document.getElementById('qty-${p.id}').value)" ${stock <= 0 ? 'disabled' : ''}>🛒 Agregar</button>
+                    </div>
+                </td>
+            </tr>`;
+        });
+        tableElement.innerHTML = html;
+        tableElement.style.display = 'table';
+    }
+
+    /**
+     * Carga todos los productos del sistema.
+     */
+    async function loadProducts() {
+        try {
+            const products = await fetchApi("/products/");
+            renderProducts(products);
+        } catch (e) {
+            document.getElementById("products").innerHTML = "<tr><td colspan='5'>Error cargando productos. Verifica que el servidor esté activo.</td></tr>";
+            document.getElementById("products").style.display = 'table';
+        }
+    }
+
+    /**
+     * Busca productos por nombre usando el parámetro de consulta 'q'.
+     */
+    async function searchProducts() {
+        const q = document.getElementById("search-q").value;
+        try {
+            const products = await fetchApi(`/products/search?q=${encodeURIComponent(q)}`);
+            renderProducts(products);
+        } catch (e) {
+            document.getElementById("products").innerHTML = "<tr><td colspan='5'>Error en búsqueda.</td></tr>";
+        }
+    }
+
+    // --- CATEGORÍAS ---
+
+    /**
+     * Carga y renderiza los botones de categorías.
+     */
+    async function loadCategories() {
+        try {
+            const categories = await fetchApi("/categories");
+            const container = document.getElementById("categories-list");
+            let html = '<button onclick="loadProducts()" class="category-button">Ver Todos</button>';
+            categories.forEach(c => {
+                const productCount = c.products ? c.products.length : '...'; 
+                html += `<button onclick="getProductsByCategory(${c.id})" class="category-button">${c.name} (${productCount})</button>`;
+            });
+            container.innerHTML = html;
+        } catch (e) {
+            document.getElementById("categories-list").innerHTML = "Error cargando categorías.";
+        }
+    }
+
+    /**
+     * Carga y renderiza productos filtrados por una categoría específica.
+     * @param {number} categoryId - ID de la categoría.
+     */
+    async function getProductsByCategory(categoryId) {
+        try {
+            const products = await fetchApi(`/categories/${categoryId}/products`);
+            renderProducts(products);
+        } catch (e) {
+            document.getElementById("products").innerHTML = "<tr><td colspan='5'>Error cargando productos por categoría.</td></tr>";
+        }
+    }
+
+    // --- 4. CARRITO ---
+
+    /**
+     * Agrega un producto al carrito de compras del usuario.
+     * @param {number} productId - ID del producto a añadir.
+     * @param {number} [quantity=1] - Cantidad a añadir.
+     */
+    async function addToCart(productId, quantity = 1) {
+        if (!token) return alert("Debes iniciar sesión para agregar productos al carrito.");
+        
+        const qty = parseInt(quantity);
+        if (qty <= 0 || isNaN(qty)) return alert("La cantidad debe ser un número positivo.");
+
+        try {
+            const item = await fetchApi("/cart/add", {
+                method: "POST",
+                body: JSON.stringify({ product_id: productId, quantity: qty }),
+            });
+            setGlobalStatus(`✅ Producto #${item.product_id} agregado (cantidad: ${item.quantity})`);
+            viewCart(); 
+        } catch (e) {
+            // Error manejado en fetchApi
+        }
+    }
+
+    /**
+     * Renderiza los ítems del carrito en la tabla del carrito.
+     * @param {Array<Object>} items - Lista de ítems del carrito.
+     */
+    function renderCart(items) {
+        let html = "<tr><th>ID (Item)</th><th>Producto</th><th>Precio</th><th>Cantidad</th><th>Acción</th></tr>";
+        if (!Array.isArray(items) || items.length === 0) {
+            document.getElementById("cart").innerHTML = "<tr><td colspan='5'>Carrito vacío</td></tr>";
+            return;
+        }
+
+        items.forEach(c => {
+            const productName = c.product?.name || `ID: ${c.product_id}`;
+            const price = c.product?.price ?? 'N/A';
+            const priceText = typeof price === 'number' ? `$${price.toFixed(2)}` : price;
+            html += `<tr>
+                <td>${c.id}</td>
+                <td>${productName}</td>
+                <td>${priceText}</td>
+                <td>${c.quantity}</td>
+                <td><button onclick="removeFromCart(${c.product_id})" style="background-color: #fdd8d8;">❌ Quitar</button></td>
+            </tr>`;
+        });
+        document.getElementById("cart").innerHTML = html;
+    }
+
+    /**
+     * Carga y muestra el contenido actual del carrito del usuario.
+     */
+    async function viewCart() {
+        if (!token) return alert("Debes iniciar sesión para ver el carrito.");
+        try {
+            const items = await fetchApi("/cart");
+            renderCart(items);
+        } catch (e) {
+            document.getElementById("cart").innerHTML = "<tr><td colspan='5'>Error al cargar carrito.</td></tr>";
+        }
+    }
+
+    /**
+     * Elimina un producto del carrito (en realidad, elimina el CartItem asociado al producto).
+     * @param {number} productId - ID del producto a eliminar del carrito.
+     */
+    async function removeFromCart(productId) {
+        if (!token) return;
+        try {
+            await fetchApi(`/cart/${productId}`, { method: "DELETE" });
+            setGlobalStatus(`✅ Producto #${productId} eliminado del carrito.`);
+            viewCart();
+        } catch (e) {
+            // Error manejado en fetchApi
+        }
+    }
+
+    /**
+     * Finaliza la compra (checkout) creando una factura a partir del contenido del carrito.
+     */
+    async function checkout() {
+        if (!token) return alert("Debes iniciar sesión para finalizar la compra.");
+        try {
+            const invoice = await fetchApi("/checkout", { method: "POST" });
+            
+            document.getElementById("invoice").innerText = JSON.stringify(invoice, null, 2);
+            
+            setGlobalStatus(`✅ Checkout exitoso. Factura #${invoice.id} generada. Total: $${invoice.total.toFixed(2)}`);
+            viewCart();
+        } catch (e) {
+            document.getElementById("invoice").innerText = `Error en Checkout: ${e.message}`;
+        }
+    }
+
+    // --- 5. FACTURAS ---
+
+    /**
+     * Carga y muestra el historial de facturas del usuario logueado.
+     */
+    async function viewInvoices() {
+        if (!token) return alert("Debes iniciar sesión para ver tus facturas.");
+        try {
+            const invoices = await fetchApi("/invoices");
+            let html = "<tr><th>ID Factura</th><th>Total ($)</th><th>Fecha Creación</th><th>Acción</th></tr>";
+            if (!Array.isArray(invoices) || invoices.length === 0) {
+                document.getElementById("invoices").innerHTML = "<tr><td colspan='4'>No tienes facturas.</td></tr>";
+                return;
+            }
+            invoices.forEach(inv => {
+                const date = new Date(inv.created_at).toLocaleString();
+                html += `<tr>
+                    <td>${inv.id}</td>
+                    <td>$${inv.total.toFixed(2)}</td>
+                    <td>${date}</td>
+                    <td><button onclick="viewInvoice(${inv.id})">Ver detalle</button></td>
+                </tr>`;
+            });
+            document.getElementById("invoices").innerHTML = html;
+            document.getElementById("invoice").innerText = "Selecciona una factura para ver el detalle.";
+        } catch (e) {
+            document.getElementById("invoices").innerHTML = "<tr><td colspan='4'>Error al cargar facturas.</td></tr>";
+        }
+    }
+
+    /**
+     * Muestra el detalle JSON de una factura específica.
+     * @param {number} invoiceId - ID de la factura a ver.
+     */
+    async function viewInvoice(invoiceId) {
+        if (!token) return;
+        try {
+            const invoice = await fetchApi(`/invoices/${invoiceId}`);
+            
+            document.getElementById("invoice").innerText = JSON.stringify(invoice, null, 2);
+            
+            setGlobalStatus(`✅ Detalle de factura #${invoiceId} cargado.`);
+        } catch (e) {
+            document.getElementById("invoice").innerText = `Error al cargar factura #${invoiceId}: ${e.message}`;
+        }
+    }
+
+    // --- 6. FUNCIONES DE ADMINISTRADOR ---
+
+    /**
+     * Crea un nuevo usuario y le asigna el rol de administrador.
+     * Requiere que el usuario actualmente logueado sea administrador.
+     */
+    async function createAdminUser() {
+        if (!user_is_admin) return alert("Permisos de administrador requeridos.");
+
+        const email = document.getElementById("admin-reg-email").value;
+        const full_name = document.getElementById("admin-reg-fullname").value;
+        const password = document.getElementById("admin-reg-password").value;
+        document.getElementById("admin-status").innerText = "Creando usuario administrador...";
+
+        const payload = { email, password, full_name, is_admin: true }; 
+        
+        try {
+            const data = await fetchApi("/admin/create-user", {
+                method: "POST",
+                body: JSON.stringify(payload)
+            });
+            document.getElementById("admin-status").innerText = `✅ Usuario Admin creado: ${data.email}.`;
+        } catch (error) {
+            document.getElementById("admin-status").innerText = `❌ Error al crear admin: ${error.message}`;
+        }
+    }
+
+    /**
+     * Carga y muestra las estadísticas globales del sistema (solo para administradores).
+     */
+    async function viewAdminStats() {
+        if (!user_is_admin) {
+            document.getElementById("admin-stats-output").innerText = "Acceso denegado. Se requiere ser administrador.";
+            return;
+        }
+
+        document.getElementById("stats-status").innerText = "Cargando estadísticas...";
+        document.getElementById("admin-stats-output").innerText = "";
+
+        try {
+            const stats = await fetchApi("/admin/stats");
+            document.getElementById("admin-stats-output").innerText = JSON.stringify(stats, null, 2);
+            document.getElementById("stats-status").innerText = "✅ Estadísticas cargadas exitosamente.";
+        } catch (e) {
+            document.getElementById("admin-stats-output").innerText = `Error al cargar estadísticas: ${e.message}`;
+            document.getElementById("stats-status").innerText = "❌ Error.";
+        }
+    }
+
+    /**
+     * Crea un nuevo producto. Solo accesible para administradores.
+     */
+    async function createProduct() {
+        if (!user_is_admin) {
+            document.getElementById("product-creation-status").innerText = "Acceso denegado. Se requiere ser administrador.";
+            return;
+        }
+
+        const name = document.getElementById("new-product-name").value;
+        const price = parseFloat(document.getElementById("new-product-price").value);
+        const stock = parseInt(document.getElementById("new-product-stock").value);
+        const category_id_str = document.getElementById("new-product-category").value;
+        const category_id = category_id_str ? parseInt(category_id_str) : undefined;
+        
+        if (!name || isNaN(price) || isNaN(stock)) {
+            document.getElementById("product-creation-status").innerText = "❌ Error: Nombre, Precio y Stock son campos requeridos.";
+            return;
+        }
+
+        document.getElementById("product-creation-status").innerText = "Creando producto...";
+
+        const payload = {
+            name: name,
+            price: price,
+            stock: stock,
+            category_id: category_id
+        };
+
+        try {
+            const newProduct = await fetchApi("/products", {
+                method: "POST",
+                body: JSON.stringify(payload)
+            });
+            document.getElementById("product-creation-status").innerText = `✅ Producto creado con ID: ${newProduct.id}, Nombre: ${newProduct.name}.`;
+            // Recargar productos para actualizar el catálogo
+            loadProducts(); 
+        } catch (error) {
+            document.getElementById("product-creation-status").innerText = `❌ Error al crear producto: ${error.message}`;
+        }
+    }
+
+    /**
+     * Crea una nueva categoría. Solo accesible para administradores.
+     */
+    async function createCategory() {
+        if (!user_is_admin) {
+            document.getElementById("category-creation-status").innerText = "Acceso denegado. Se requiere ser administrador.";
+            return;
+        }
+
+        const name = document.getElementById("new-category-name").value;
+        
+        if (!name) {
+            document.getElementById("category-creation-status").innerText = "❌ Error: El nombre de la categoría es requerido.";
+            return;
+        }
+
+        document.getElementById("category-creation-status").innerText = "Creando categoría...";
+
+        const payload = {
+            name: name
+        };
+
+        try {
+            const newCategory = await fetchApi("/categories/", {
+                method: "POST",
+                body: JSON.stringify(payload)
+            });
+            document.getElementById("category-creation-status").innerText = `✅ Categoría creada con ID: ${newCategory.id}, Nombre: ${newCategory.name}.`;
+            // Recargar categorías para actualizar los botones
+            loadCategories(); 
+        } catch (error) {
+            document.getElementById("category-creation-status").innerText = `❌ Error al crear categoría: ${error.message}`;
+        }
+    }
+
+
+    /**
+     * Se ejecuta al cargar la página para inicializar el catálogo de productos y categorías.
+     */
+    document.addEventListener('DOMContentLoaded', () => {
+        loadProducts();
+        loadCategories();
+    });
+</script>
+</body>
+</html>
