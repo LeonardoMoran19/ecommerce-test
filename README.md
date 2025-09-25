@@ -22,6 +22,7 @@ JWT (python-jose) → Autenticación con tokens.
 Pydantic → Validación de datos.
 
 📂 Estructura del proyecto
+```
 ecommerce-test/
 ├── main.py         # API principal con endpoints
 ├── models.py       # Modelos SQLAlchemy
@@ -32,7 +33,7 @@ ecommerce-test/
 ├── Procfile        # Arranque en Render
 └── static/
     └── index.html  # Interfaz básica en HTML
-
+```
 
 🌐 Uso en Render (Deploy)
 
